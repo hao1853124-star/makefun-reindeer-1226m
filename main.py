@@ -1,73 +1,103 @@
-"""Announce Santa's backup reindeer for the make.fun naming gate.
+"""Introduce Santa's understudy reindeer, exactly as written.
 
-The naming line lives in entry.txt beside this file. Before writing
-it out, confirm the gate contract: UTF-8, a single line of 1 to 160
-characters, and a line that still introduces a named understudy
-reindeer rather than drifting into a generic Christmas greeting.
+The introduction lives in ``entry.txt`` next to this script. This
+module validates that line against the contest rules -- one line,
+within the character budget, clearly naming a stand-in reindeer --
+and then copies it to the output location unchanged.
 """
 
 from pathlib import Path
 
-CHARACTER_CAP = 160
-ENTRY_DIR = Path(__file__).resolve().parent
-LINE_FILE = ENTRY_DIR / "entry.txt"
-REQUIRED_WORDS = ("santa", "reindeer")
-UNDERSTUDY_WORDS = ("backup", "understudy", "standby", "reserve")
+CHAR_BUDGET = 160
+HERE = Path(__file__).resolve().parent
+TEXT_PATH = HERE / "entry.txt"
+
+MUST_MENTION = ("santa", "reindeer")
+# One of these marks the deer as the understudy rather than a regular.
+STAND_IN_TERMS = ("backup", "understudy", "standby", "reserve")
+SENTENCE_ENDINGS = (".", "!", "?")
 
 
-def fetch_line() -> str:
-    """Return the stripped contents of entry.txt as one line."""
-    contents = LINE_FILE.read_bytes().decode("utf-8")
-    candidate = contents.strip()
-    if not candidate:
-        raise ValueError("entry.txt is blank; the reindeer has no name")
-    if "\n" in candidate or "\r" in candidate:
-        raise ValueError("a naming line is one line, however proud the deer")
-    return candidate
+def load_introduction() -> str:
+    """Read ``entry.txt`` as UTF-8 and return its single trimmed line."""
+    raw = TEXT_PATH.read_bytes().decode("utf-8")
+    intro = raw.strip()
+    if not intro:
+        raise ValueError("entry.txt is blank; nobody got introduced")
+    if "\n" in intro or "\r" in intro:
+        raise ValueError("the introduction must fit on one line")
+    return intro
 
 
-def check_line(line: str) -> None:
-    """Raise unless the line fits the gate and keeps the naming angle."""
-    if len(line) > CHARACTER_CAP:
-        raise ValueError(f"line runs {len(line)} characters; cap is {CHARACTER_CAP}")
-    if "  " in line:
-        raise ValueError("double space found in the announcement")
-    lowered = line.lower()
-    missing = [word for word in REQUIRED_WORDS if word not in lowered]
-    if missing:
-        raise ValueError(f"line never mentions: {', '.join(missing)}")
-    if not any(word in lowered for word in UNDERSTUDY_WORDS):
-        raise ValueError("the understudy angle vanished from the line")
-    if not line.endswith((".", "!", "?")):
-        raise ValueError("the announcement should end with punctuation")
-    if ":" not in line:
-        raise ValueError("the announcement should introduce the name with a colon")
-    intro_words = line.split(":", 1)[0].split()
-    name_words = intro_words[1:] if intro_words and intro_words[0] == "Meet" else intro_words
-    if not name_words or not all(word[0].isupper() for word in name_words):
-        raise ValueError("each word of the reindeer's name should start with a capital letter")
+def check_format(intro: str) -> None:
+    """Apply the mechanical rules: budget, spacing, final punctuation."""
+    if len(intro) > CHAR_BUDGET:
+        raise ValueError(
+            f"introduction runs {len(intro)} chars, budget is {CHAR_BUDGET}"
+        )
+    if "  " in intro:
+        raise ValueError("double space spotted; use single spaces throughout")
+    if not intro.endswith(SENTENCE_ENDINGS):
+        raise ValueError("end the introduction with '.', '!' or '?'")
 
 
-def output_file() -> Path:
-    """Use the sealed /output directory when present, else local output/."""
+def check_cast(intro: str) -> None:
+    """Confirm Santa, a reindeer, and the stand-in angle all appear."""
+    lowered = intro.lower()
+    absent = [term for term in MUST_MENTION if term not in lowered]
+    if absent:
+        raise ValueError("missing required mention(s): " + ", ".join(absent))
+    if not any(term in lowered for term in STAND_IN_TERMS):
+        raise ValueError(
+            "nothing marks this deer as a stand-in; try one of: "
+            + ", ".join(STAND_IN_TERMS)
+        )
+
+
+def check_name(intro: str) -> None:
+    """The part before the colon names the deer, word by capitalised word."""
+    if ":" not in intro:
+        raise ValueError("put a colon after the name, e.g. 'Meet Plan Bambi: ...'")
+    heading = intro.split(":", 1)[0].split()
+    # A leading 'Meet' is the greeting, not part of the name itself.
+    name_parts = heading[1:] if heading and heading[0] == "Meet" else heading
+    if not name_parts:
+        raise ValueError("no name before the colon; who is being introduced?")
+    lowercase_parts = [part for part in name_parts if not part[0].isupper()]
+    if lowercase_parts:
+        raise ValueError(
+            "capitalise every word of the name; fix: "
+            + ", ".join(lowercase_parts)
+        )
+
+
+def pick_output() -> Path:
+    """Write to the sealed ``/output`` mount when present, else locally."""
     sealed = Path("/output")
     if sealed.is_dir():
         return sealed / "entry.txt"
-    fallback = ENTRY_DIR / "output"
-    fallback.mkdir(exist_ok=True)
-    return fallback / "entry.txt"
+    folder = HERE / "output"
+    folder.mkdir(exist_ok=True)
+    return folder / "entry.txt"
+
+
+def publish(intro: str, target: Path) -> None:
+    """Write the line plus a newline, then read it back to confirm."""
+    target.write_text(intro + "\n", encoding="utf-8")
+    if target.read_text(encoding="utf-8").strip() != intro:
+        raise RuntimeError(f"read-back from {target} differs from the input")
 
 
 def main() -> None:
-    line = fetch_line()
-    check_line(line)
-    target = output_file()
-    target.write_text(line + "\n", encoding="utf-8")
-    confirmed = target.read_text(encoding="utf-8").strip()
-    if confirmed != line:
-        raise RuntimeError("disk copy differs from the naming line")
-    print(f"standby reindeer introduced in {len(line)} characters, saved to {target}")
-    print(line)
+    intro = load_introduction()
+    check_format(intro)
+    check_cast(intro)
+    check_name(intro)
+    target = pick_output()
+    publish(intro, target)
+    heading = intro.split(":", 1)[0]
+    print(f"ok: {heading} ({len(intro)} chars) -> {target}")
+    print(intro)
 
 
 if __name__ == "__main__":
