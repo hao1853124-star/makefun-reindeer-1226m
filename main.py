@@ -40,6 +40,12 @@ def check_line(line: str) -> None:
         raise ValueError("the understudy angle vanished from the line")
     if not line.endswith((".", "!", "?")):
         raise ValueError("the announcement should end with punctuation")
+    if ":" not in line:
+        raise ValueError("the announcement should introduce the name with a colon")
+    intro_words = line.split(":", 1)[0].split()
+    name_words = intro_words[1:] if intro_words and intro_words[0] == "Meet" else intro_words
+    if not name_words or not all(word[0].isupper() for word in name_words):
+        raise ValueError("each word of the reindeer's name should start with a capital letter")
 
 
 def output_file() -> Path:
